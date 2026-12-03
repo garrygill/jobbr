@@ -207,7 +207,7 @@ def build_application_graph(db: Session):
                 A.transition(db, app, "awaiting_approval", actor="agent", summary="Form completed")
             A.transition(db, app, "applied", actor="agent" if not app.decisions.get("__submit__") else "user",
                          summary="Application submitted" + (f" (confirmation {res.confirmation.get('number')})" if res.confirmation.get("number") else ""),
-                         detail={"confirmation": res.confirmation, "resume_id": resume.id, "answers": len(app.answers)})
+                         detail={"confirmation": {k: v for k, v in res.confirmation.items() if k != "screenshot"}, "resume_id": resume.id, "answers": len(app.answers)})
             app.decisions = {k: v for k, v in app.decisions.items() if k not in ("__submit__",)}
             db.commit()
             return {"outcome": "submitted"}
@@ -313,7 +313,7 @@ def resolve_intervention(db: Session, iv: Intervention, resolution: dict) -> dic
                     db.add(Answer(user_id=iv.user_id, question=iv.detail.get("field", ""), key=key, answer=str(resolution["value"]),
                                   category=cls["category"], sensitive=cls["sensitive"], approved=True, source="user"))
             resume = True
-        elif iv.kind in ("manual_submit", "captcha", "mfa", "identity_verification", "account_required", "off_site") and action == "mark_applied":
+        elif iv.kind in ("manual_submit", "captcha", "mfa", "identity_verification", "account_required", "off_site", "unknown_answer") and action == "mark_applied":
             if app.stage == "preparing":
                 A.transition(db, app, "awaiting_approval", actor="user")
             A.transition(db, app, "applied", actor="user", summary="You submitted this application yourself", override=True)

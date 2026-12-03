@@ -1,0 +1,48 @@
+# Jobbr full stack: docker compose up -d   →  http://localhost:3000
+# CPU only by default. For an NVIDIA GPU:  docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment: { POSTGRES_USER: jobbr, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-jobbr}", POSTGRES_DB: jobbr }
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U jobbr"], interval: 5s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: ["redisdata:/data"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes: ["ollama:/root/.ollama"]
+    restart: unless-stopped
+
+  api: &backend
+    build: ./backend
+    env_file: [{ path: .env, required: false }]
+    environment: &backend_env
+      JOBBR_DATABASE_URL: "postgresql://jobbr:${POSTGRES_PASSWORD:-jobbr}@db:5432/jobbr"
+      JOBBR_REDIS_URL: "redis://redis:6379/0"
+      JOBBR_OLLAMA_URL: "http://ollama:11434"
+      JOBBR_API_URL: "http://api:8000"
+      JOBBR_PUBLIC_URL: "${JOBBR_PUBLIC_URL:-http://localhost:3000}"
+    volumes: ["jobbrdata:/data"]
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_healthy } }
+    restart: unless-stopped
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "jobbr.queue"]
+    environment: { <<: *backend_env, JOBBR_RUN_MIGRATIONS: "false" }
+    depends_on: { api: { condition: service_started } }
+
+  web:
+    build: { context: ./frontend, args: { JOBBR_API_URL: "http://api:8000" } }
+    ports: ["${JOBBR_WEB_PORT:-3000}:3000"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes: { pgdata: {}, redisdata: {}, ollama: {}, jobbrdata: {} }

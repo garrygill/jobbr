@@ -1,0 +1,27 @@
+Maya Okafor
+Toronto, ON | maya.okafor@example.com | (416) 555-0188 | linkedin.com/in/mayaokafor
+
+SUMMARY
+Backend engineer with 8 years of experience building data-heavy services in Python.
+
+EXPERIENCE
+Senior Software Engineer, Brightline Freight
+Toronto, ON
+Jan 2020 - Present
+- Designed REST APIs in Python and FastAPI serving 4 million requests per day
+- Migrated services to Kubernetes on AWS, cutting deployment time by 60%
+- Mentored 5 engineers and led design reviews
+- Built SQL dashboards in Tableau for the operations team
+
+Software Engineer, Lakeshore Analytics
+Toronto, ON
+Jun 2016 - Dec 2019
+- Built ETL pipelines with Python, PostgreSQL and Airflow
+- Wrote SQL reports and Excel models used by 30 analysts
+
+EDUCATION
+Bachelor of Science in Computer Science, University of Toronto, 2016
+
+SKILLS
+Python, PostgreSQL, SQL, Kubernetes, AWS, Docker, FastAPI, Tableau, Excel, Airflow, Git
+

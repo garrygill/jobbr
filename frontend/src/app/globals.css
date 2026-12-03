@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Monochrome, softly neumorphic. Black/white/grey for everything structural; colour is reserved for status
+   (ok = green, warn = amber, bad = red, info = blue). Tokens are space-separated RGB so Tailwind can apply alpha. */
+:root {
+  --bg: 232 234 238; --surface: 236 238 242; --raised: 225 227 232; --line: 214 217 223;
+  --ink: 20 20 23; --muted: 92 95 102; --faint: 138 141 150;
+  --accent: 24 24 27; --accent-strong: 0 0 0; --accent-soft: 218 220 226; --accent-ink: 24 24 27; --accent-fg: 255 255 255;
+  --ok: 18 138 84; --ok-soft: 214 238 224; --warn: 176 108 6; --warn-soft: 248 234 204;
+  --bad: 200 44 58; --bad-soft: 248 220 223; --info: 32 100 208; --info-soft: 214 228 250;
+  --sh-dark: 160 166 180 / 0.55; --sh-light: 255 255 255 / 0.95;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: 29 30 33; --surface: 33 34 38; --raised: 25 26 29; --line: 48 50 55;
+  --ink: 240 240 243; --muted: 166 168 175; --faint: 116 118 126;
+  --accent: 240 240 243; --accent-strong: 255 255 255; --accent-soft: 52 54 60; --accent-ink: 240 240 243; --accent-fg: 20 20 23;
+  --ok: 78 204 146; --ok-soft: 24 52 41; --warn: 234 178 76; --warn-soft: 60 46 20;
+  --bad: 246 116 126; --bad-soft: 66 28 34; --info: 116 172 255; --info-soft: 26 42 72;
+  --sh-dark: 0 0 0 / 0.55; --sh-light: 255 255 255 / 0.045;
+  color-scheme: dark;
+}
+
+/* Neumorphic surfaces: raised = two soft shadows, pressed = the same pair inset. */
+.neu-raised { box-shadow: 5px 5px 12px rgb(var(--sh-dark)), -5px -5px 12px rgb(var(--sh-light)); }
+.neu-pressed { box-shadow: inset 2px 2px 5px rgb(var(--sh-dark)), inset -2px -2px 5px rgb(var(--sh-light)); }
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), textarea, select {
+  box-shadow: inset 2px 2px 4px rgb(var(--sh-dark)), inset -2px -2px 4px rgb(var(--sh-light));
+}
+
+html, body { height: 100%; }
+body { @apply bg-bg text-ink antialiased; font-size: 14px; line-height: 1.5; font-feature-settings: "cv11", "ss01"; }
+h1, h2, h3 { text-wrap: balance; }
+* { border-color: rgb(var(--line)); }
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 6px; }
+::selection { background: rgb(var(--accent) / 0.22); }
+
+.bg-transparent { box-shadow: none !important; }
+.tabular { font-variant-numeric: tabular-nums; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
+.skeleton { @apply animate-pulse rounded-md bg-line/70; }
+.prose-doc { white-space: pre-wrap; font-size: 13px; line-height: 1.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
