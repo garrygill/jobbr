@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Jobbr runtime data (database, uploads, generated documents, encryption key)
+data/
+*.db
+secret.key
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment
+.env
+.env.local
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+test-results/
+playwright-report/
