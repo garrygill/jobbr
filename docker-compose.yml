@@ -18,6 +18,8 @@ services:
   ollama:
     image: ollama/ollama:latest
     volumes: ["ollama:/root/.ollama"]
+    # Keep memory use predictable on 16 GB machines: one model loaded at a time, one request at a time.
+    environment: { OLLAMA_MAX_LOADED_MODELS: "1", OLLAMA_NUM_PARALLEL: "1", OLLAMA_KEEP_ALIVE: "5m" }
     restart: unless-stopped
 
   api: &backend
@@ -30,6 +32,13 @@ services:
       JOBBR_API_URL: "http://api:8000"
       JOBBR_PUBLIC_URL: "${JOBBR_PUBLIC_URL:-http://localhost:3000}"
     volumes: ["jobbrdata:/data"]
+    # Healthy once migrations have run and the API answers (the worker waits for this).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/status', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
     depends_on: { db: { condition: service_healthy }, redis: { condition: service_healthy } }
     restart: unless-stopped
 
@@ -37,7 +46,8 @@ services:
     <<: *backend
     command: ["python", "-m", "jobbr.queue"]
     environment: { <<: *backend_env, JOBBR_RUN_MIGRATIONS: "false" }
-    depends_on: { api: { condition: service_started } }
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck: { disable: true }
 
   web:
     build: { context: ./frontend, args: { JOBBR_API_URL: "http://api:8000" } }

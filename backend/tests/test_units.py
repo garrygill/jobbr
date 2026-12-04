@@ -101,6 +101,10 @@ def test_form_field_classification_and_adapters():
     assert B.adapter_for("https://acme.wd5.myworkdayjobs.com/en-US/careers/job/1") == "workday"
     assert B.adapter_for("https://jobs.lever.co/acme/1/apply") == "lever"
     assert B.adapter_for("https://careers.example.org/apply") == "generic"
+    assert B.adapter_for("https://www.linkedin.com/comm/jobs/view/4469464525") == "linkedin"
+    assert B.adapter_for("https://ca.indeed.com/rc/clk/dl?jk=abc") == "indeed"
+    assert B.adapter_for("https://www.adzuna.ca/details/5947843721?utm_medium=api") == "adzuna"
+    assert B.resolve_listing_url("https://boards.greenhouse.io/acme/jobs/1") == "https://boards.greenhouse.io/acme/jobs/1"
 
 
 def _settings(**kw):
@@ -158,6 +162,45 @@ def test_email_classification():
     iv = MC.extract_interview("We would like to schedule an interview on December 10, 2026 at 2:00 PM via Zoom.", datetime(2026, 12, 3))
     assert iv["at"].startswith("2026-12-10T14:00")
     assert MC.classify_email("50% off pizza tonight", "Order now", "deals@pizza.example")["category"] == "other"
+
+
+def test_parse_job_alert_layouts():
+    indeed = """Indeed Job Alert
+New jobs at Acme
+Jobs 1-2 of 2 new jobs
+See matching results on Indeed: https://ca.indeed.com/jobs?q=billing
+Billing Analyst
+ACME LOGISTICS INC. - Mississauga, ON
+$55,000–$65,000 a year
+Prepare invoices, reconcile accounts - and resolve billing disputes with customers.
+4 days ago
+https://ca.indeed.com/rc/clk/dl?jk=aaa111&from=ja
+Accounts Receivable Clerk
+Northwind - Toronto, ON
+2 days ago
+https://ca.indeed.com/rc/clk/dl?jk=bbb222&from=ja
+Manage job alerts: https://subscriptions.indeed.com?token=x"""
+    jobs = MC.parse_job_alert(indeed)
+    assert [(j["title"], j["company"], j["location"]) for j in jobs] == [
+        ("Billing Analyst", "ACME LOGISTICS INC.", "Mississauga, ON"), ("Accounts Receivable Clerk", "Northwind", "Toronto, ON")]
+    linkedin = """View similar jobs you may be interested in
+Billing Coordinator (Remote)
+Contoso Waste
+London, ON
+6 school alumni
+View job: https://www.linkedin.com/comm/jobs/view/4469464525/?trackingId=abc
+---------------------------------------------------------
+Procurement AP Administrator
+Fabrikam
+Mississauga, ON
+Apply with resume & profile
+View job: https://www.linkedin.com/comm/jobs/view/4482785929/?trackingId=def
+---------------------------------------------------------"""
+    jobs = MC.parse_job_alert(linkedin)
+    assert [(j["title"], j["company"], j["location"], j["site"]) for j in jobs] == [
+        ("Billing Coordinator (Remote)", "Contoso Waste", "London, ON", "linkedin"),
+        ("Procurement AP Administrator", "Fabrikam", "Mississauga, ON", "linkedin")]
+    assert jobs[0]["url"] == "https://www.linkedin.com/comm/jobs/view/4469464525"
 
 
 def test_wilson_interval_and_small_sample_guard():

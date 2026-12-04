@@ -7,7 +7,9 @@ COPY pyproject.toml ./
 COPY jobbr ./jobbr
 COPY alembic ./alembic
 COPY alembic.ini ./
-RUN pip install --no-cache-dir . && playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
+# Playwright's bundled Node needs libatomic1, which the slim image does not ship.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && pip install --no-cache-dir . && playwright install --with-deps chromium && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -u 10001 jobbr && mkdir -p /data && chown -R jobbr /data /ms-playwright
 USER jobbr
 VOLUME /data

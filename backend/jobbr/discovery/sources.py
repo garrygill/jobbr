@@ -323,6 +323,9 @@ def adzuna(cfg: dict, q: dict) -> list[RawJob]:
         params["what"] = q["titles"][0]
     if q.get("locations"):
         params["where"] = q["locations"][0]
+        # Adzuna's default radius around "where" is only a few km; allow a wider one (e.g. {"distance": "50"}).
+        if str(cfg.get("distance", "")).isdigit():
+            params["distance"] = int(cfg["distance"])
     data = _get(f"https://api.adzuna.com/v1/api/jobs/{country}/search/1", params=params)
     cur = {"us": "USD", "gb": "GBP", "ca": "CAD", "au": "AUD", "in": "INR", "de": "EUR", "fr": "EUR"}.get(country, "")
     return [

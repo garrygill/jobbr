@@ -177,15 +177,26 @@ def fetch_imap(creds: dict, since: datetime | None, limit: int = 100) -> list[di
             pass
 
 
+JOB_ALERT_SENDERS = ["jobalerts-noreply@linkedin.com", "jobs-noreply@linkedin.com", "jobs-listings@linkedin.com",
+                     "indeed.com", "noreply@glassdoor.com", "alerts@ziprecruiter.com"]
+
+
 def fetch_gmail(token: str, since: datetime | None, limit: int = 60) -> list[dict]:
     since = since or datetime.utcnow() - timedelta(days=30)
     h = {"Authorization": f"Bearer {token}"}
-    q = f"after:{int(since.replace(tzinfo=timezone.utc).timestamp())} -category:promotions -category:social"
+    after = f"after:{int(since.replace(tzinfo=timezone.utc).timestamp())}"
+    q = f"{after} -category:promotions -category:social"
+    # Job-alert emails are fetched on their own: in a busy inbox they fall outside the newest `limit` messages,
+    # and Gmail often files them under Promotions or Social.
+    alerts_q = f"{after} from:({' OR '.join(JOB_ALERT_SENDERS)})"
     out = []
     with _http() as c:
-        r = c.get("https://gmail.googleapis.com/gmail/v1/users/me/messages", headers=h, params={"q": q, "maxResults": limit})
-        r.raise_for_status()
-        for m in r.json().get("messages", []):
+        ids: list[str] = []
+        for query, n in ((alerts_q, 100), (q, limit)):
+            r = c.get("https://gmail.googleapis.com/gmail/v1/users/me/messages", headers=h, params={"q": query, "maxResults": n})
+            r.raise_for_status()
+            ids += [m["id"] for m in r.json().get("messages", []) if m["id"] not in ids]
+        for m in ({"id": i} for i in ids):
             d = c.get(f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{m['id']}", headers=h, params={"format": "raw"})
             if d.status_code != 200:
                 continue

@@ -58,7 +58,7 @@ def _ingest_alert_jobs(db: Session, user_id: str, jobs: list[dict]):
     from ..discovery.engine import ingest
     from ..schemas import RawJob
 
-    ingest(db, user_id, [RawJob(source=f"{j['site']}_alert", source_id=j["url"][:300], url=j["url"], apply_url=j["url"], company=j["company"], title=j["title"],
+    ingest(db, user_id, [RawJob(source=f"{j['site']}_alert", source_id=j["url"][:300], url=j["url"], apply_url=j["url"], company=j["company"], title=j["title"], location=j.get("location", ""),
                                 description=f"Imported from a {j['site'].title()} job-alert email. Open the posting to see the full description.") for j in jobs])
 
 

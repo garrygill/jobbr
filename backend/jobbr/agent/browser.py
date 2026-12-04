@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -162,7 +163,50 @@ ADAPTERS = [
     ("taleo", r"taleo\.net"),
     ("bamboohr", r"bamboohr\.com"),
     ("workable", r"workable\.com"),
+    # Job boards whose terms forbid automated applications: recognised by name so they never fall under "generic".
+    ("linkedin", r"linkedin\.com"),
+    ("indeed", r"indeed\.com"),
+    ("glassdoor", r"glassdoor\."),
+    ("ziprecruiter", r"ziprecruiter\.com"),
+    # Aggregator listing pages: never filled in. resolve_listing_url() follows them to the employer first.
+    ("adzuna", r"adzuna\.[a-z.]+"),
 ]
+_AGGREGATOR_APPLY = {"adzuna": "a[href*='/land/ad/']"}
+
+
+def resolve_listing_url(url: str, timeout_s: float = 25) -> str:
+    """Follow an aggregator listing (e.g. an Adzuna details page) through its Apply link to the employer's page.
+
+    Plain HTTP clients are refused there, so a real browser opens the listing, follows the Apply link and waits for the
+    redirects to leave the aggregator. Returns the original URL if that does not happen."""
+    adapter = adapter_for(url)
+    sel = _AGGREGATOR_APPLY.get(adapter)
+    if not sel:
+        return url
+    from playwright.sync_api import sync_playwright
+
+    settings = get_settings()
+    launch = {"headless": settings.browser_headless, "args": ["--no-sandbox"]}
+    if settings.browser_executable:
+        launch["executable_path"] = settings.browser_executable
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(**launch)
+        try:
+            page = browser.new_context(accept_downloads=False, service_workers="block").new_page()
+            page.set_default_timeout(15000)
+            page.goto(url, wait_until="domcontentloaded")
+            href = page.locator(sel).first.get_attribute("href")
+            if not href:
+                return url
+            page.goto(href if href.startswith("http") else f"https://{host_of(url)}{href}", wait_until="domcontentloaded")
+            deadline = time.time() + timeout_s
+            while adapter_for(page.url) == adapter and time.time() < deadline:
+                page.wait_for_timeout(500)
+            return url if adapter_for(page.url) == adapter else page.url
+        except Exception:
+            return url
+        finally:
+            browser.close()
 # Small per-portal hints; everything else is handled by the generic form engine.
 ADAPTER_HINTS = {
     "lever": {"apply_suffix": "/apply"},

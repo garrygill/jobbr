@@ -146,16 +146,45 @@ def parse_job_alert(body: str) -> list[dict]:
     out, seen = [], set()
     lines = [ln.strip() for ln in (body or "").splitlines()]
     pat = re.compile(r"https?://[^\s<>\")]*(linkedin\.com/(?:comm/)?jobs/view/\d+|indeed\.com/(?:rc/clk|viewjob|pagead)[^\s<>\")]*|glassdoor\.[a-z.]+/(?:partner/)?job[^\s<>\")]*|ziprecruiter\.com/(?:k|jobs|c)/[^\s<>\")]*)", re.I)
+    start = 0  # first line of the current job's block: after the previous job link or separator
     for i, ln in enumerate(lines):
-        for m in pat.finditer(ln):
+        if _SEPARATOR.match(ln):
+            start = i + 1
+            continue
+        matches = list(pat.finditer(ln))
+        if not matches:
+            continue
+        block = [x for x in lines[start:i] if x and "http" not in x and not _SEPARATOR.match(x) and not _ALERT_NOISE.search(x)]
+        start = i + 1
+        for m in matches:
             url = m.group(0).split("?")[0] if "linkedin.com" in m.group(0) else m.group(0)
             if url in seen:
                 continue
             seen.add(url)
-            ctx = [x for x in lines[max(0, i - 4):i] if x and not x.startswith("http")]
-            title = ctx[-2] if len(ctx) >= 2 else (ctx[-1] if ctx else "")
-            company = ctx[-1] if len(ctx) >= 2 else ""
             src = re.search(r"(linkedin|indeed|glassdoor|ziprecruiter)", url, re.I).group(1).lower()
-            if title:
-                out.append({"url": url, "title": title[:200], "company": company[:200], "site": src})
+            job = _alert_job_fields(block)
+            if job["title"]:
+                out.append({"url": url, "site": src, **job})
     return out[:40]
+
+
+_SEPARATOR = re.compile(r"^-{5,}")
+# Lines in alert emails that sit between a job's details and its link but are not details of the job.
+_ALERT_NOISE = re.compile(r"school alumni|connections?\b|apply with|easy apply|actively (recruiting|hiring)|be an early applicant|promoted|"
+                          r"^\d+\s+(minute|hour|day|week|month)s? ago$|^(just posted|today|new)$|^view job:?$|^applied on ", re.I)
+_COMPANY_LOCATION = re.compile(r"^(.{2,80}?)\s+[-–]\s+([^.!?]{2,60})$")
+
+
+def _alert_job_fields(block: list[str]) -> dict:
+    """Title, company and location from the lines above one job link.
+
+    Indeed lists "Title" / "COMPANY - Location" / salary / snippet; LinkedIn lists "Title" / "Company" / "Location"."""
+    for k in range(len(block) - 1, 0, -1):
+        cl = _COMPANY_LOCATION.match(block[k])
+        if cl and not re.search(r"\$|\d+\s*(an|per|/)\s*(hour|year)", block[k], re.I):
+            return {"title": block[k - 1][:200], "company": cl.group(1)[:200], "location": cl.group(2)[:200]}
+    if len(block) >= 3:
+        return {"title": block[-3][:200], "company": block[-2][:200], "location": block[-1][:200]}
+    if len(block) == 2:
+        return {"title": block[0][:200], "company": block[1][:200], "location": ""}
+    return {"title": (block[0] if block else "")[:200], "company": "", "location": ""}
