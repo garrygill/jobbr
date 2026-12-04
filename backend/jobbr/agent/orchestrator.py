@@ -158,6 +158,12 @@ def build_application_graph(db: Session):
         R.require(settings, "fill_forms")
         llm = LLM.for_user(db, app.user_id)
         rules = R.rules_of(settings)
+        target = job.apply_url or job.url
+        resolved = B.resolve_listing_url(target)
+        if resolved != target:
+            rec.step("Followed the job board's Apply link to the employer's page", {"from": host_of(target), "to": host_of(resolved)}, kind="explanation")
+            job.apply_url = resolved
+            db.commit()
         adapter = B.adapter_for(job.apply_url or job.url)
         ok, why = R.may_submit(settings, adapter)
         reasons = list(app.decisions.get("__approval_reasons__", []))

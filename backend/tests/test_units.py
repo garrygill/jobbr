@@ -103,6 +103,8 @@ def test_form_field_classification_and_adapters():
     assert B.adapter_for("https://careers.example.org/apply") == "generic"
     assert B.adapter_for("https://www.linkedin.com/comm/jobs/view/4469464525") == "linkedin"
     assert B.adapter_for("https://ca.indeed.com/rc/clk/dl?jk=abc") == "indeed"
+    assert B.adapter_for("https://www.adzuna.ca/details/5947843721?utm_medium=api") == "adzuna"
+    assert B.resolve_listing_url("https://boards.greenhouse.io/acme/jobs/1") == "https://boards.greenhouse.io/acme/jobs/1"
 
 
 def _settings(**kw):

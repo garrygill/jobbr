@@ -18,6 +18,8 @@ services:
   ollama:
     image: ollama/ollama:latest
     volumes: ["ollama:/root/.ollama"]
+    # Keep memory use predictable on 16 GB machines: one model loaded at a time, one request at a time.
+    environment: { OLLAMA_MAX_LOADED_MODELS: "1", OLLAMA_NUM_PARALLEL: "1", OLLAMA_KEEP_ALIVE: "5m" }
     restart: unless-stopped
 
   api: &backend
