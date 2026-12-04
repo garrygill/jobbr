@@ -93,8 +93,6 @@ _ROLE_FAMILIES = [
 ]
 # Below this, a job whose title is in none of the user's lines of work is held under the apply threshold.
 OFF_TARGET_CAP = 40.0
-# bge-m3 similarity between a profile and a posting in the same line of work is usually above this.
-SEMANTIC_RESCUE = 0.62
 
 
 def _role_words(title: str) -> set[str]:
@@ -221,6 +219,12 @@ def score_salary(job: Job, prefs: dict, rule_min: float | None = None) -> dict:
                  f"Listed maximum {hi:,.0f} is below your minimum of {want:,.0f}.", listed=listed, desired=want)
 
 
+# Where a remote posting must name for a candidate living in the country of the user's salary currency to qualify.
+_HOME_REGION = {"CAD": r"canada|north america|americas|\bca\b", "USD": r"united states|\busa?\b|north america|americas",
+                "GBP": r"united kingdom|\buk\b|britain|england|scotland|wales|europe|emea", "AUD": r"australia|apac",
+                "INR": r"india|apac", "EUR": r"europe|emea|\beu\b"}
+
+
 def score_location(job: Job, prefs: dict) -> dict:
     modes = set(prefs.get("work_modes") or [])
     locs = [T.norm(x) for x in prefs.get("locations") or [] if x]
@@ -228,8 +232,15 @@ def score_location(job: Job, prefs: dict) -> dict:
     loc_hit = any(x and (x in jl or jl in x or x.split(",")[0].strip() in jl) for x in locs) if jl else False
     if job.work_mode == "remote":
         if not modes or "remote" in modes:
-            restricted = jl and not re.search(r"remote|anywhere|worldwide|global", jl)
-            if restricted and locs and not loc_hit:
+            places = re.sub(r"\b(remote|anywhere|hybrid|or|and|only|based|first|friendly|fully|100%?)\b|[^a-z ]", " ", jl).split()
+            if not places or loc_hit or re.search(r"worldwide|global|anywhere", jl):
+                return _item(100, "evidence", "Remote role, which matches your preferences.", mode="remote")
+            home = _HOME_REGION.get((prefs.get("salary_currency") or "").upper(), "")
+            if home and re.search(home, jl):
+                return _item(100, "evidence", "Remote role open to candidates in your country.", mode="remote")
+            if home:
+                return _item(20, "evidence", f"Remote only for candidates in “{job.location}”, which does not include where you are.", mode="remote", eligible=False)
+            if locs:
                 return _item(70, "estimate", f"Remote, but candidates may need to be in “{job.location}”. Check eligibility.", mode="remote")
             return _item(100, "evidence", "Remote role, which matches your preferences.", mode="remote")
         return _item(60, "evidence", "Remote role; you did not list remote among your preferred arrangements.", mode="remote")
@@ -320,8 +331,9 @@ def build_report(job: Job, profile: dict, prefs: dict, *, semantic: float | None
         sem_note = f" Semantic similarity ({engine}) adjusted the score by {nudge:+.1f} (estimate)."
     targets = [t for t in prefs.get("desired_titles") or [] if t] or [e.get("title", "") for e in profile.get("experience", [])]
     fits, why_fit = role_fit(job.title, targets) if targets else (True, "")
-    if not fits and semantic is not None and not engine.startswith("hash") and semantic >= SEMANTIC_RESCUE:
-        fits, why_fit = True, f"title differs, but the posting reads close to your profile (similarity {semantic:.2f}, estimate)"
+    if overall is not None and comps["location"]["details"].get("eligible") is False and overall > OFF_TARGET_CAP:
+        overall = OFF_TARGET_CAP
+        sem_note += f" Held at {OFF_TARGET_CAP:g}: the role is only open to candidates in “{job.location}”."
     if overall is not None and not fits and overall > OFF_TARGET_CAP:
         overall = OFF_TARGET_CAP
         sem_note += (f" Held at {OFF_TARGET_CAP:g}: “{job.title}” is not in the line of work of your target roles "

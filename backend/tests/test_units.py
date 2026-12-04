@@ -246,11 +246,21 @@ def test_role_fit_keeps_off_target_jobs_under_threshold():
     assert off["overall"]["score"] <= M.OFF_TARGET_CAP and not off["role_fit"]["fits"]
     on = M.build_report(job("Accounts Receivable Specialist"), profile, prefs)
     assert on["role_fit"]["fits"]
-    # A model-based embedding that reads the posting as close to the profile lets an unusual title through.
-    rescued = M.build_report(job("Deal Desk Analyst"), profile, prefs, semantic=0.7, engine="ollama:bge-m3")
-    assert rescued["role_fit"]["fits"]
-    # A hash embedding is not evidence of anything.
-    assert not M.build_report(job("Deal Desk Analyst"), profile, prefs, semantic=0.9, engine="hash-384")["role_fit"]["fits"]
+    # Semantic similarity does not separate lines of work well enough to override the title (sales postings read as close).
+    capped = M.build_report(job("Senior Account Executive"), profile, prefs, semantic=0.66, engine="ollama:bge-m3")
+    assert not capped["role_fit"]["fits"] and capped["overall"]["score"] <= M.OFF_TARGET_CAP
+
+
+def test_remote_roles_restricted_to_another_country():
+    from jobbr import matching as M
+    prefs = {"locations": ["Mississauga"], "work_modes": ["remote", "hybrid"], "salary_currency": "CAD"}
+    def loc(where):
+        return M.score_location(SimpleNamespace(location=where, work_mode="remote"), prefs)["score"]
+    for where in ["UK - Remote", "Remote, USA", "France | Remote", "Costa Rica - Remote", "Texas - Remote"]:
+        assert loc(where) <= 20, where
+    for where in ["Remote", "Remote (Canada)", "Remote (United States | Canada)", "Remote or Mississauga", "Worldwide",
+                  "Toronto, Canada (Remote); United States (Remote)", ""]:
+        assert loc(where) == 100, where
 
 
 def test_embed_batches_requests(monkeypatch):
@@ -264,3 +274,14 @@ def test_embed_batches_requests(monkeypatch):
     llm = SimpleNamespace(models={"embed": "bge-m3"}, ollama=FakeOllama())
     vecs, engine = EM.embed([f"t{i}" for i in range(40)], llm)
     assert engine == "ollama:bge-m3" and len(vecs) == 40 and max(calls) <= EM.EMBED_BATCH
+
+
+def test_country_locked_remote_role_held_under_threshold():
+    from jobbr import matching as M
+    profile = {"experience": [{"title": "Billing Coordinator", "bullets": ["Prepared invoices"]}], "skills": [{"name": "excel"}]}
+    prefs = {"desired_titles": ["Billing Analyst"], "locations": ["Mississauga"], "work_modes": ["remote"], "salary_currency": "CAD"}
+    job = SimpleNamespace(title="Billing Analyst", description="Excel.", location="Remote, USA", work_mode="remote",
+                          salary_min=None, salary_max=None, salary_period="", salary_currency="", analysis=None)
+    assert M.build_report(job, profile, prefs)["overall"]["score"] <= M.OFF_TARGET_CAP
+    job.location = "Remote (Canada)"
+    assert M.build_report(job, profile, prefs)["overall"]["score"] > M.OFF_TARGET_CAP
