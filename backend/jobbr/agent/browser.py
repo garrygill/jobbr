@@ -162,6 +162,11 @@ ADAPTERS = [
     ("taleo", r"taleo\.net"),
     ("bamboohr", r"bamboohr\.com"),
     ("workable", r"workable\.com"),
+    # Job boards whose terms forbid automated applications: recognised by name so they never fall under "generic".
+    ("linkedin", r"linkedin\.com"),
+    ("indeed", r"indeed\.com"),
+    ("glassdoor", r"glassdoor\."),
+    ("ziprecruiter", r"ziprecruiter\.com"),
 ]
 # Small per-portal hints; everything else is handled by the generic form engine.
 ADAPTER_HINTS = {

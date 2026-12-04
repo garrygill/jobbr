@@ -101,6 +101,8 @@ def test_form_field_classification_and_adapters():
     assert B.adapter_for("https://acme.wd5.myworkdayjobs.com/en-US/careers/job/1") == "workday"
     assert B.adapter_for("https://jobs.lever.co/acme/1/apply") == "lever"
     assert B.adapter_for("https://careers.example.org/apply") == "generic"
+    assert B.adapter_for("https://www.linkedin.com/comm/jobs/view/4469464525") == "linkedin"
+    assert B.adapter_for("https://ca.indeed.com/rc/clk/dl?jk=abc") == "indeed"
 
 
 def _settings(**kw):
