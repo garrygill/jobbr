@@ -9,6 +9,7 @@ from .llm import LLM, OllamaError
 from .text import STOP, tokens
 
 HASH_DIM = 384
+EMBED_BATCH = 16
 _st_model = None
 
 
@@ -42,7 +43,12 @@ def embed(texts: list[str], llm: LLM | None = None) -> tuple[list[list[float]], 
     model = llm.models.get("embed")
     if model and llm.ollama.status()["running"] and llm.ollama.has(model):
         try:
-            return llm.ollama.embed(model, texts), f"ollama:{model}"
+            # Small batches: one request for hundreds of long postings outlasts the timeout on a CPU-only machine,
+            # and a silent fall back to hashing would make every semantic score meaningless.
+            vecs: list[list[float]] = []
+            for i in range(0, len(texts), EMBED_BATCH):
+                vecs.extend(llm.ollama.embed(model, texts[i:i + EMBED_BATCH]))
+            return vecs, f"ollama:{model}"
         except OllamaError:
             pass
     st = _sentence_transformers(texts) if _st_model is not None or _st_importable() else None

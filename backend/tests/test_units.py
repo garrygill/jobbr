@@ -223,3 +223,44 @@ def test_model_catalog_is_permissive_and_sized():
 def test_review_profiles_are_labelled_simulated():
     assert {"generic", "workday", "greenhouse", "lever", "icims", "taleo"} <= set(RV.PROFILES)
     assert "simulat" in RV.DISCLAIMER.lower() and "does not have access" in RV.DISCLAIMER
+
+
+def test_role_fit_keeps_off_target_jobs_under_threshold():
+    from jobbr import matching as M
+    targets = ["Billing Analyst"]
+    for title in ["Accounts Receivable Escalations Analyst", "Revenue Enablement Coordinator", "Billing Specialist (1 year contract)",
+                  "Senior Financial Analyst, FP&A", "Collections Specialist"]:
+        assert M.role_fit(title, targets)[0], title
+    for title in ["Recreation Therapy Assistant", "Registered Massage Therapist", "Senior Cybersecurity Specialist, Incident Response",
+                  "Executive Assistant", "Senior Account Executive", "Fraud Analyst"]:
+        assert not M.role_fit(title, targets)[0], title
+
+    profile = {"experience": [{"title": "Billing Coordinator", "bullets": ["Prepared invoices in Excel"]}],
+               "skills": [{"name": "communication"}, {"name": "excel"}]}
+    prefs = {"desired_titles": targets, "locations": ["Toronto"], "work_modes": ["hybrid"]}
+    def job(title):
+        return SimpleNamespace(title=title, description="Strong communication and Excel skills.", location="Toronto, ON",
+                               work_mode="onsite", salary_min=None, salary_max=None, salary_period="", salary_currency="",
+                               analysis=None)
+    off = M.build_report(job("Recreation Therapy Assistant"), profile, prefs)
+    assert off["overall"]["score"] <= M.OFF_TARGET_CAP and not off["role_fit"]["fits"]
+    on = M.build_report(job("Accounts Receivable Specialist"), profile, prefs)
+    assert on["role_fit"]["fits"]
+    # A model-based embedding that reads the posting as close to the profile lets an unusual title through.
+    rescued = M.build_report(job("Deal Desk Analyst"), profile, prefs, semantic=0.7, engine="ollama:bge-m3")
+    assert rescued["role_fit"]["fits"]
+    # A hash embedding is not evidence of anything.
+    assert not M.build_report(job("Deal Desk Analyst"), profile, prefs, semantic=0.9, engine="hash-384")["role_fit"]["fits"]
+
+
+def test_embed_batches_requests(monkeypatch):
+    from jobbr.ai import embeddings as EM
+    calls = []
+    class FakeOllama:
+        def status(self): return {"running": True}
+        def has(self, m): return True
+        def embed(self, model, texts):
+            calls.append(len(texts)); return [[1.0, 0.0] for _ in texts]
+    llm = SimpleNamespace(models={"embed": "bge-m3"}, ollama=FakeOllama())
+    vecs, engine = EM.embed([f"t{i}" for i in range(40)], llm)
+    assert engine == "ollama:bge-m3" and len(vecs) == 40 and max(calls) <= EM.EMBED_BATCH

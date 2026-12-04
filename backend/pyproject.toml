@@ -6,6 +6,8 @@ license = { text = "MIT" }
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115",
+  # FastAPI's built-in telemetry calls opentelemetry._logs.get_logger with arguments 1.46 no longer takes: every request 500s.
+  "opentelemetry-api<1.46",
   "uvicorn[standard]>=0.30",
   "sqlalchemy>=2.0",
   "alembic>=1.13",

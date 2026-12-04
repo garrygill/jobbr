@@ -70,6 +70,50 @@ def _title_relevance(job_title: str, titles: list[str]) -> float:
     return best
 
 
+# Words that say how senior or what kind of seat a job is, not what the work is about.
+_GENERIC_TITLE = {"analyst", "specialist", "coordinator", "assistant", "associate", "manager", "representative", "rep",
+                  "administrator", "officer", "clerk", "lead", "senior", "junior", "sr", "jr", "staff", "principal", "head",
+                  "director", "vp", "vice", "president", "intern", "trainee", "team", "leader", "supervisor", "executive",
+                  "contract", "month", "months", "year", "temporary", "temp", "term", "part", "full", "time", "remote",
+                  "hybrid", "canada", "i", "ii", "iii", "iv", "level", "entry", "global", "partner", "escalations"}
+# Titles in the same family describe the same line of work.
+_ROLE_FAMILIES = [
+    {"billing", "invoicing", "invoice", "receivable", "receivables", "collections", "collection", "credit", "ar", "accounts",
+     "revenue", "cash", "payable", "payables", "ap", "accounting", "accountant", "bookkeeper", "bookkeeping", "payment",
+     "payments", "reconciliation", "finance", "financial", "order", "fp&a", "payroll", "treasury"},
+    {"logistics", "dispatch", "dispatcher", "transportation", "freight", "shipping", "supply", "chain", "fleet", "warehouse"},
+    {"administrative", "admin", "office", "receptionist", "reception"},
+    {"software", "developer", "engineer", "engineering", "programmer", "frontend", "backend", "devops"},
+    {"data", "analytics", "bi", "scientist"},
+    {"sales", "business", "development", "account"},
+    {"marketing", "brand", "content", "seo"},
+    {"recruiter", "recruiting", "talent", "hr", "people"},
+    {"project", "program", "pmo"},
+    {"nurse", "nursing", "therapist", "therapy", "clinical", "physician", "massage", "pharmacist"},
+]
+# Below this, a job whose title is in none of the user's lines of work is held under the apply threshold.
+OFF_TARGET_CAP = 40.0
+# bge-m3 similarity between a profile and a posting in the same line of work is usually above this.
+SEMANTIC_RESCUE = 0.62
+
+
+def _role_words(title: str) -> set[str]:
+    return {t for t in T.tokens(title) if t not in T.STOP and t not in _GENERIC_TITLE and not t.isdigit()}
+
+
+def role_fit(job_title: str, targets: list[str]) -> tuple[bool, str]:
+    """Is this job in the same line of work as one of the target titles? Decided on the words that name the work."""
+    jw = _role_words(job_title)
+    for t in targets:
+        tw = _role_words(t)
+        if jw & tw:
+            return True, f"shares “{', '.join(sorted(jw & tw))}” with “{t}”"
+        for fam in _ROLE_FAMILIES:
+            if jw & fam and tw & fam:
+                return True, f"same line of work as “{t}”"
+    return False, ""
+
+
 def _haversine_km(lat1, lon1, lat2, lon2) -> float:
     r = 6371.0
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -274,6 +318,14 @@ def build_report(job: Job, profile: dict, prefs: dict, *, semantic: float | None
         nudge = max(-5.0, min(5.0, (semantic - 0.55) * 25))
         overall += nudge
         sem_note = f" Semantic similarity ({engine}) adjusted the score by {nudge:+.1f} (estimate)."
+    targets = [t for t in prefs.get("desired_titles") or [] if t] or [e.get("title", "") for e in profile.get("experience", [])]
+    fits, why_fit = role_fit(job.title, targets) if targets else (True, "")
+    if not fits and semantic is not None and not engine.startswith("hash") and semantic >= SEMANTIC_RESCUE:
+        fits, why_fit = True, f"title differs, but the posting reads close to your profile (similarity {semantic:.2f}, estimate)"
+    if overall is not None and not fits and overall > OFF_TARGET_CAP:
+        overall = OFF_TARGET_CAP
+        sem_note += (f" Held at {OFF_TARGET_CAP:g}: “{job.title}” is not in the line of work of your target roles "
+                     f"({', '.join(targets[:3])}).")
     mandatory = assess_mandatory(analysis, profile, prefs, comps["education"])
     blockers = [m for m in mandatory if m["status"] == "not_met"]
     unknown = [k for k, v in comps.items() if v["score"] is None]
@@ -295,6 +347,7 @@ def build_report(job: Job, profile: dict, prefs: dict, *, semantic: float | None
         "improvements": improvements(analysis, profile, evidence, extras),
         "semantic": {"similarity": None if semantic is None else round(semantic, 3), "engine": engine},
         "analysis_method": analysis.get("method", "rules"),
+        "role_fit": {"fits": fits, "reason": why_fit, "targets": targets[:5]},
     }
 
 
