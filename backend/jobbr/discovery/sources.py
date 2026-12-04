@@ -152,8 +152,8 @@ def workable(cfg: dict, q: dict) -> list[RawJob]:
         RawJob(source="workable", source_id=f"{token}:{j.get('shortcode')}", url=j.get("url", ""),
                apply_url=j.get("application_url") or j.get("url", ""), direct=True, company=company, title=j.get("title", ""),
                location=", ".join(x for x in (j.get("city"), j.get("state"), j.get("country")) if x),
-               work_mode="remote" if j.get("telecommuting") else "unknown", employment_type=j.get("employment_type", ""),
-               description=j.get("description", ""), industry=j.get("industry", "") or "", posted_at=j.get("published_on"))
+               work_mode="remote" if j.get("telecommuting") else "unknown", employment_type=j.get("employment_type") or "",
+               description=j.get("description") or "", industry=j.get("industry", "") or "", posted_at=j.get("published_on"))
         for j in data.get("jobs", [])
     ]
 
