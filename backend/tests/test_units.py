@@ -160,6 +160,45 @@ def test_email_classification():
     assert MC.classify_email("50% off pizza tonight", "Order now", "deals@pizza.example")["category"] == "other"
 
 
+def test_parse_job_alert_layouts():
+    indeed = """Indeed Job Alert
+New jobs at Acme
+Jobs 1-2 of 2 new jobs
+See matching results on Indeed: https://ca.indeed.com/jobs?q=billing
+Billing Analyst
+ACME LOGISTICS INC. - Mississauga, ON
+$55,000–$65,000 a year
+Prepare invoices, reconcile accounts - and resolve billing disputes with customers.
+4 days ago
+https://ca.indeed.com/rc/clk/dl?jk=aaa111&from=ja
+Accounts Receivable Clerk
+Northwind - Toronto, ON
+2 days ago
+https://ca.indeed.com/rc/clk/dl?jk=bbb222&from=ja
+Manage job alerts: https://subscriptions.indeed.com?token=x"""
+    jobs = MC.parse_job_alert(indeed)
+    assert [(j["title"], j["company"], j["location"]) for j in jobs] == [
+        ("Billing Analyst", "ACME LOGISTICS INC.", "Mississauga, ON"), ("Accounts Receivable Clerk", "Northwind", "Toronto, ON")]
+    linkedin = """View similar jobs you may be interested in
+Billing Coordinator (Remote)
+Contoso Waste
+London, ON
+6 school alumni
+View job: https://www.linkedin.com/comm/jobs/view/4469464525/?trackingId=abc
+---------------------------------------------------------
+Procurement AP Administrator
+Fabrikam
+Mississauga, ON
+Apply with resume & profile
+View job: https://www.linkedin.com/comm/jobs/view/4482785929/?trackingId=def
+---------------------------------------------------------"""
+    jobs = MC.parse_job_alert(linkedin)
+    assert [(j["title"], j["company"], j["location"], j["site"]) for j in jobs] == [
+        ("Billing Coordinator (Remote)", "Contoso Waste", "London, ON", "linkedin"),
+        ("Procurement AP Administrator", "Fabrikam", "Mississauga, ON", "linkedin")]
+    assert jobs[0]["url"] == "https://www.linkedin.com/comm/jobs/view/4469464525"
+
+
 def test_wilson_interval_and_small_sample_guard():
     lo, hi = analytics.wilson(1, 2)
     assert lo < 0.2 and hi > 0.8  # two applications say almost nothing
